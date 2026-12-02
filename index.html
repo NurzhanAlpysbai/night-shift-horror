@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>NIGHT SHIFT — Horror</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050608;color:#e8e8e8;font-family:Arial,sans-serif}
+canvas{display:block}#hud{position:fixed;inset:0;pointer-events:none}
+#top{position:absolute;top:18px;left:20px;right:20px;display:flex;justify-content:space-between;font-size:13px;letter-spacing:2px;text-shadow:0 2px 8px #000}
+#objective{position:absolute;left:20px;bottom:22px;max-width:340px;font-size:14px;color:#c9c9c9;text-shadow:0 2px 8px #000}
+#cross{position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:#ddd;transform:translate(-50%,-50%);opacity:.7}
+#hint{position:absolute;left:50%;bottom:13%;transform:translateX(-50%);font-size:13px;letter-spacing:1px;color:#fff;text-shadow:0 2px 8px #000}
+#overlay{position:fixed;inset:0;background:radial-gradient(ellipse at center,#171a1d 0%,#030405 75%);display:flex;align-items:center;justify-content:center;z-index:5;padding:24px}
+.panel{max-width:560px;text-align:center}.eyebrow{color:#9b2727;letter-spacing:5px;font-size:12px}.panel h1{font-size:clamp(42px,9vw,82px);letter-spacing:7px;margin:14px 0 8px;color:#eee;text-shadow:0 0 24px #6e1717}.panel p{line-height:1.7;color:#aaa}.panel button{margin-top:22px;padding:15px 34px;background:#791d20;border:1px solid #b64b4b;color:#fff;letter-spacing:3px;font-weight:bold;cursor:pointer}.panel button:hover{background:#a3282c}
+#mobile{position:fixed;inset:auto 0 20px;display:none;justify-content:space-between;padding:0 20px;pointer-events:none;z-index:3}
+.pad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(2,48px);gap:5px;pointer-events:auto}
+.pad button,.look button{background:#202326aa;border:1px solid #7778;color:white;border-radius:8px;font-size:18px;touch-action:none}
+.pad button:nth-child(1){grid-column:2}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}
+.look{display:flex;align-items:end;gap:8px;pointer-events:auto}.look button{width:58px;height:58px;font-size:12px}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4}
+@media(max-width:700px){#mobile{display:flex}#objective{bottom:145px}#hint{bottom:130px}}
+</style>
+</head>
+<body>
+<div id="overlay"><div class="panel">
+<div class="eyebrow">НАЙДИ ВЫХОД. НЕ ОГЛЯДЫВАЙСЯ.</div>
+<h1>NIGHT SHIFT</h1>
+<p>Ты заперт в заброшенном подземном комплексе. Найди <b>3 предохранителя</b>, включи питание и открой аварийную дверь. Что-то уже заметило тебя.</p>
+<p><b>ПК:</b> WASD — движение · мышь — обзор · E — взаимодействие · Shift — бег<br><b>Телефон:</b> кнопки движения и поворота на экране.</p>
+<button id="start">НАЧАТЬ НОЧНУЮ СМЕНУ</button>
+</div></div>
+<div id="hud"><div id="top"><span>NIGHT SHIFT / 03:17 AM</span><span id="parts">ПРЕДОХРАНИТЕЛИ: 0 / 3</span></div><div id="cross"></div><div id="objective">Цель: найди три предохранителя.</div><div id="hint"></div></div>
+<div id="mobile">
+ <div class="pad"><button data-key="w">▲</button><button data-key="a">◀</button><button data-key="s">▼</button><button data-key="d">▶</button></div>
+ <div class="look"><button data-look="left">⟲</button><button data-look="right">⟳</button><button id="touchRun">БЕГ</button><button id="touchUse">E</button></div>
+</div>
+<div id="flash"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=>{
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x030507);scene.fog=new THREE.FogExp2(0x080b0e,.075);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,70);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;document.body.appendChild(renderer.domElement);
+const player={x:0,z:7,yaw:0,pitch:0};camera.position.set(0,1.65,7);
+scene.add(new THREE.HemisphereLight(0x53606b,0x090707,.23));
+const lamp=new THREE.PointLight(0xffd6a0,2.2,11,2);camera.add(lamp);scene.add(camera);
+const mat=(c,r=.9)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const wall=mat(0x25292b),floor=mat(0x171a1b),metal=mat(0x45494a),red=mat(0x631719),dark=mat(0x07090a);
+function cube(x,y,z,sx,sy,sz,m){let o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+cube(0,-.18,0,24,.35,28,floor);cube(0,3.2,0,24,.3,28,dark);
+for(let x of [-12,12])cube(x,1.5,0,.35,3.2,28,wall);
+for(let z of [-14,14])cube(0,1.5,z,24,3.2,.35,wall);
+// corridors and partitions with deliberate gaps
+for(let z of [-9,-4,1,6,11]){cube(-5,1.5,z,14,3,.25,wall);cube(5.6,1.5,z,12.8,3,.25,wall)}
+// side room dividers
+for(let x of [-8,-2,4,9]){cube(x,1.5,-6,.22,3,5,wall);cube(x,1.5,8,.22,3,5,wall)}
+// ceiling lights
+for(let z of [-11,-5,1,7,12]){let l=new THREE.PointLight(0x9bb6c5,.42,7);l.position.set(0,2.7,z);scene.add(l);cube(0,2.98,z,1.1,.08,.3,metal)}
+// pipes and crates
+for(let z=-10;z<12;z+=4){cube(-10,2.5,z,.18,.18,3,metal);cube(8.5,.7,z,1.5,1.4,1.5,mat(0x30302c))}
+const fusePositions=[[-8,0,-10],[7,0,4],[-4,0,11]],fuses=[];
+fusePositions.forEach((p,i)=>{let g=new THREE.Group();let core=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.48,10),mat(0xe2b95a));core.rotation.z=Math.PI/2;g.add(core);let glow=new THREE.PointLight(0xffb84d,.65,2);g.add(glow);g.position.set(p[0],.85,p[2]);scene.add(g);fuses.push(g)});
+const door=cube(0,1.25,-13.65,2.8,2.5,.25,red);door.name='door';
+const doorLight=new THREE.PointLight(0xaa1717,1.5,5);doorLight.position.set(0,2,-12);scene.add(doorLight);
+const monster=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.43,1.25,5,8),mat(0x08090a));body.position.y=1.05;monster.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.32,12,10),mat(0x090909));head.position.y=2;monster.add(head);
+for(let x of [-.13,.13]){let eye=new THREE.Mesh(new THREE.SphereGeometry(.055,8,8),new THREE.MeshBasicMaterial({color:0xff1010}));eye.position.set(x,2.03,-.27);monster.add(eye)}
+monster.position.set(8,0,-10);scene.add(monster);
+let collected=0,started=false,ended=false,monsterAwake=false,monsterSpeed=.9,keys={},last=performance.now(),mouse=false;
+const hint=document.getElementById('hint'),objective=document.getElementById('objective');
+function say(t){hint.textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>hint.textContent='',1800)}
+function dist(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
+function interact(){if(ended)return;let target=null;for(let f of fuses)if(f.visible&&Math.hypot(camera.position.x-f.position.x,camera.position.z-f.position.z)<2.1)target=f;
+if(target){target.visible=false;collected++;document.getElementById('parts').textContent=`ПРЕДОХРАНИТЕЛИ: ${collected} / 3`;objective.textContent=collected===3?'Цель: вернись к аварийной двери.':'Цель: найди оставшиеся предохранители.';say('Предохранитель найден.');if(collected===3){monsterAwake=true;say('ПИТАНИЕ ВОССТАНОВЛЕНО. ОНО ПРОСНУЛОСЬ.')}}else if(Math.hypot(camera.position.x,camera.position.z+13.6)<3){if(collected===3){finish(true)}else say('Дверь заперта. Нужны ещё предохранители.')}else say('Здесь ничего нет.')}
+function finish(win){ended=true;document.exitPointerLock?.();document.getElementById('overlay').style.display='flex';document.querySelector('.eyebrow').textContent=win?'ТЫ ВЫБРАЛСЯ':'ТЕБЯ НАШЛИ';document.querySelector('h1').textContent=win?'SURVIVED':'CAUGHT';document.querySelector('.panel p').innerHTML=win?'Ты пережил эту ночь. Но комплекс всё ещё работает.':'Шаги стихли. Ночная смена окончена.';document.querySelectorAll('.panel p')[1].textContent='Нажми кнопку, чтобы попробовать снова.';document.getElementById('start').textContent='ИГРАТЬ СНОВА';}
+function reset(){location.reload()}
+document.getElementById('start').onclick=()=>{if(ended){reset();return}started=true;document.getElementById('overlay').style.display='none';if(innerWidth>700)renderer.domElement.requestPointerLock?.();};
+document.addEventListener('pointerlockchange',()=>mouse=document.pointerLockElement===renderer.domElement);
+document.addEventListener('mousemove',e=>{if(mouse){player.yaw-=e.movementX*.002;player.pitch-=e.movementY*.002;player.pitch=Math.max(-1.1,Math.min(1.1,player.pitch));}});
+document.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='e')interact()});
+document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+renderer.domElement.addEventListener('click',()=>{if(started&&!mouse&&innerWidth>700)renderer.domElement.requestPointerLock?.()});
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+document.querySelectorAll('[data-look]').forEach(b=>{b.addEventListener('pointerdown',()=>keys[b.dataset.look]=true);['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[b.dataset.look]=false))});
+document.getElementById('touchRun').onpointerdown=()=>keys.shift=true;document.getElementById('touchRun').onpointerup=()=>keys.shift=false;document.getElementById('touchUse').onclick=interact;
+function loop(now){requestAnimationFrame(loop);let dt=Math.min((now-last)/1000,.04);last=now;if(started&&!ended){
+let forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0),side=(keys.d?1:0)-(keys.a?1:0);
+if(keys.left)player.yaw+=dt*1.8;if(keys.right)player.yaw-=dt*1.8;
+let speed=keys.shift?4.5:2.55;let dx=(Math.sin(player.yaw)*forward+Math.cos(player.yaw)*side)*speed*dt,dz=(Math.cos(player.yaw)*forward-Math.sin(player.yaw)*side)*speed*dt;
+let nx=camera.position.x+dx,nz=camera.position.z+dz;
+if(Math.abs(nx)<11&&Math.abs(nz)<13.2){camera.position.x=nx;camera.position.z=nz}
+camera.rotation.order='YXZ';camera.rotation.y=player.yaw;camera.rotation.x=player.pitch;
+if(monsterAwake){let d=dist({x:monster.position.x,z:monster.position.z},{x:camera.position.x,z:camera.position.z});let a=Math.atan2(camera.position.x-monster.position.x,camera.position.z-monster.position.z);monster.position.x+=Math.sin(a)*monsterSpeed*dt;monster.position.z+=Math.cos(a)*monsterSpeed*dt;monster.rotation.y=a+Math.PI;if(d<1.35)finish(false)}
+// proximity hints
+let near=fuses.some(f=>f.visible&&Math.hypot(camera.position.x-f.position.x,camera.position.z-f.position.z)<2.1);
+if(near)hint.textContent='НАЖМИ E — ПОДОБРАТЬ';else if(Math.hypot(camera.position.x,camera.position.z+13.6)<3)hint.textContent='НАЖМИ E — ОТКРЫТЬ ДВЕРЬ';
+}
+renderer.render(scene,camera)}
+requestAnimationFrame(loop);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script>
+</body></html>
